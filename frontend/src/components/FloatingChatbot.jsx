@@ -14,6 +14,24 @@ const defaultChatMessages = [
   },
 ]
 
+function extractAssistantOutput(payload) {
+  if (payload && typeof payload === 'object') {
+    if (typeof payload.output === 'string') return payload.output
+    if (typeof payload.text === 'string') return payload.text
+  }
+  if (typeof payload === 'string') {
+    try {
+      const parsed = JSON.parse(payload)
+      if (typeof parsed?.output === 'string') return parsed.output
+      if (typeof parsed?.text === 'string') return parsed.text
+    } catch {
+      // Keep plain string payload when it is not JSON.
+    }
+    return payload
+  }
+  return 'No response generated'
+}
+
 function getInitialChatMessages() {
   try {
     const stored = localStorage.getItem(CHAT_MESSAGES_STORAGE_KEY)
@@ -74,23 +92,38 @@ export default function FloatingChatbot() {
     setIsChatSending(true)
 
     try {
-      const headers = { 'Content-Type': 'application/json' }
-      if (import.meta.env.VITE_CHATBOT_API_KEY) {
-        headers['x-api-key'] = import.meta.env.VITE_CHATBOT_API_KEY
+      const webhookUrl = import.meta.env.VITE_N8N_ORCHESTRATOR_WEBHOOK_URL
+      if (!webhookUrl) {
+        throw new Error('VITE_N8N_ORCHESTRATOR_WEBHOOK_URL is not configured')
       }
+      const usesTestWebhook = webhookUrl.includes('/webhook-test/')
 
-      const response = await fetch('/api/orchestrator/chat', {
+      const response = await fetch(webhookUrl, {
         method: 'POST',
-        headers,
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          message: userMessage,
+          chatInput: userMessage,
           sessionId: chatSessionIdRef.current,
+          source: 'frontend-chatbot',
         }),
       })
 
-      const payload = await response.json().catch(() => ({}))
+      const rawText = await response.text()
+      let payload = rawText
+      try {
+        payload = rawText ? JSON.parse(rawText) : {}
+      } catch {
+        // Keep non-JSON payload as plain text.
+      }
+
       if (!response.ok) {
-        throw new Error(payload?.error || 'Chat request failed')
+        const baseError =
+          (payload && typeof payload === 'object' && payload.error) || `Chat request failed with ${response.status}`
+        const extraHint =
+          usesTestWebhook && response.status === 404
+            ? ' Open n8n and click "Listen for test event" on the Webhook node, then send again.'
+            : ''
+        throw new Error(`${baseError}${extraHint}`)
       }
 
       setChatMessages((current) => [
@@ -98,7 +131,7 @@ export default function FloatingChatbot() {
         {
           id: `a-${messageIdBase}`,
           role: 'assistant',
-          content: payload?.output || 'No response generated',
+          content: extractAssistantOutput(payload),
         },
       ])
     } catch (error) {

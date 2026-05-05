@@ -12,11 +12,12 @@ function normalizeWebhookResponse(payload) {
 }
 
 router.post('/chat', async (req, res) => {
-  const expectedApiKey = process.env.CHATBOT_API_KEY
-  const providedApiKey = req.header('x-api-key')
+  const expectedApiKey = process.env.CHATBOT_API_KEY?.trim()
+  const providedApiKey = req.header('x-api-key') ?? req.header('authorization')?.replace(/^Bearer\s+/i, '')
+  const shouldEnforceApiKey = Boolean(expectedApiKey && expectedApiKey !== 'change-me')
 
-  if (expectedApiKey && providedApiKey !== expectedApiKey) {
-    return res.status(401).json({ error: 'Unauthorized' })
+  if (shouldEnforceApiKey && providedApiKey !== expectedApiKey) {
+    return res.status(401).json({ error: 'Unauthorized: provide a valid x-api-key or Bearer token' })
   }
 
   const webhookUrl = process.env.N8N_ORCHESTRATOR_WEBHOOK_URL
