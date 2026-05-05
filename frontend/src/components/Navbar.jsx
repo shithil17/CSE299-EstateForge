@@ -23,9 +23,6 @@ export default function Navbar() {
           <NavLink to="/properties" className={navClass}>
             Properties
           </NavLink>
-          <NavLink to="/ai-tools" className={navClass}>
-            AI Tools
-          </NavLink>
           <NavLink to="/cost-estimator" className={navClass}>
             Cost Estimator
           </NavLink>
@@ -33,18 +30,6 @@ export default function Navbar() {
             Contact
           </NavLink>
         </nav>
-
-        <div className="ml-auto flex items-center gap-3 lg:ml-0">
-          <button type="button" className="px-2 py-2 text-sm font-medium text-slate-900 hover:text-teal-700">
-            Login
-          </button>
-          <button
-            type="button"
-            className="rounded-full bg-slate-900 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-slate-800"
-          >
-            Settings
-          </button>
-        </div>
       </div>
     </header>
   )
