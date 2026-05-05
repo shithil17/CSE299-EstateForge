@@ -15,7 +15,6 @@ import {
   UserPlus,
 } from 'lucide-react'
 import heroVilla from '../assets/hero-villa.png'
-import FloatingChatbot from '../components/FloatingChatbot'
 
 const featured = [
   { title: 'Gulshan Avenue Residence', location: 'Gulshan, Dhaka', price: 'Tk 4.2 Cr', beds: 4, baths: 3 },
@@ -363,8 +362,6 @@ export default function Home() {
           </div>
         </div>
       </section>
-
-      <FloatingChatbot />
     </>
   )
 }

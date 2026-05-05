@@ -1,4 +1,5 @@
 ﻿import { BrowserRouter, Route, Routes } from 'react-router-dom'
+import { Toaster } from 'react-hot-toast'
 import Footer from './components/Footer'
 import Navbar from './components/Navbar'
 import AITools from './pages/AITools'
@@ -6,6 +7,7 @@ import Contact from './pages/Contact'
 import CostEstimator from './pages/CostEstimator'
 import Home from './pages/Home'
 import Properties from './pages/Properties'
+import FloatingChatbot from './components/FloatingChatbot'
 
 export default function App() {
   return (
@@ -22,6 +24,17 @@ export default function App() {
           </Routes>
         </main>
         <Footer />
+        <FloatingChatbot />
+        <Toaster
+          position="top-right"
+          toastOptions={{
+            duration: 3500,
+            style: {
+              borderRadius: '12px',
+              fontSize: '14px',
+            },
+          }}
+        />
       </div>
     </BrowserRouter>
   )

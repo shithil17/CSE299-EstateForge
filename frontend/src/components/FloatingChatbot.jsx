@@ -1,9 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
 import ReactMarkdown from 'react-markdown'
 import { Bot, MessageSquare, Minimize2, SendHorizontal, X } from 'lucide-react'
+import toast from 'react-hot-toast'
 
 const CHAT_MESSAGES_STORAGE_KEY = 'estate-chatbot-messages-v1'
 const CHAT_SESSION_STORAGE_KEY = 'estate-chatbot-session-id-v1'
+const CHAT_EMPTY_RESPONSE_FALLBACK =
+  "I couldn't generate a full reply just now. The model may be under heavy load.\n\nPlease try again in a few seconds."
+const CHAT_OVERLOADED_FALLBACK =
+  'The assistant is temporarily busy right now (provider is rate-limiting requests).\n\nPlease wait a moment and send your message again.'
+const CHAT_COMMAND_REGEX = /^@(validate|inquiry|search)\s+/i
 
 const defaultChatMessages = [
   {
@@ -15,21 +21,90 @@ const defaultChatMessages = [
 ]
 
 function extractAssistantOutput(payload) {
+  const getValue = (value) => (typeof value === 'string' ? value.trim() : '')
+
+  const getCandidateFromObject = (obj) => {
+    if (!obj || typeof obj !== 'object') return ''
+    return (
+      getValue(obj.output) ||
+      getValue(obj.text) ||
+      getValue(obj.message) ||
+      getValue(obj.error?.message) ||
+      getValue(obj.error)
+    )
+  }
+
+  const looksLikeOverload = (value) => {
+    const normalized = value.toLowerCase()
+    return (
+      normalized.includes('overloaded') ||
+      normalized.includes('rate limit') ||
+      normalized.includes('quota') ||
+      normalized.includes('resource exhausted') ||
+      normalized.includes('too many requests') ||
+      normalized.includes('temporarily unavailable') ||
+      normalized.includes('google') ||
+      normalized.includes('gemini')
+    )
+  }
+
   if (payload && typeof payload === 'object') {
-    if (typeof payload.output === 'string') return payload.output
-    if (typeof payload.text === 'string') return payload.text
+    const candidate = getCandidateFromObject(payload)
+    if (candidate) {
+      return looksLikeOverload(candidate) ? CHAT_OVERLOADED_FALLBACK : candidate
+    }
   }
   if (typeof payload === 'string') {
     try {
       const parsed = JSON.parse(payload)
-      if (typeof parsed?.output === 'string') return parsed.output
-      if (typeof parsed?.text === 'string') return parsed.text
+      const candidate = getCandidateFromObject(parsed)
+      if (candidate) {
+        return looksLikeOverload(candidate) ? CHAT_OVERLOADED_FALLBACK : candidate
+      }
     } catch {
       // Keep plain string payload when it is not JSON.
     }
-    return payload
+    const plain = payload.trim()
+    if (plain) {
+      return looksLikeOverload(plain) ? CHAT_OVERLOADED_FALLBACK : plain
+    }
   }
-  return 'No response generated'
+  return CHAT_EMPTY_RESPONSE_FALLBACK
+}
+
+function formatChatErrorMessage(errorMessage) {
+  const normalized = (errorMessage || '').toLowerCase()
+  const isOverloadLike =
+    normalized.includes('rate limit') ||
+    normalized.includes('quota') ||
+    normalized.includes('resource exhausted') ||
+    normalized.includes('too many requests') ||
+    normalized.includes('temporarily unavailable') ||
+    normalized.includes('google') ||
+    normalized.includes('gemini')
+
+  if (isOverloadLike) return CHAT_OVERLOADED_FALLBACK
+
+  return `I couldn't reach the assistant right now.\n\nPlease try again in a few seconds.\n\n**Details:** ${errorMessage}`
+}
+
+function toastForChatIssue(errorMessage) {
+  const normalized = (errorMessage || '').toLowerCase()
+  const isOverloadLike =
+    normalized.includes('rate limit') ||
+    normalized.includes('quota') ||
+    normalized.includes('resource exhausted') ||
+    normalized.includes('too many requests') ||
+    normalized.includes('temporarily unavailable') ||
+    normalized.includes('google') ||
+    normalized.includes('gemini')
+
+  if (isOverloadLike) {
+    toast.error('Assistant is busy right now. Please retry in a few seconds.')
+    return
+  }
+
+  toast.error('Could not send message. Please try again.')
 }
 
 function getInitialChatMessages() {
@@ -49,8 +124,12 @@ export default function FloatingChatbot() {
   const [isChatOpen, setIsChatOpen] = useState(true)
   const [isChatMinimized, setIsChatMinimized] = useState(false)
   const [isChatSending, setIsChatSending] = useState(false)
+  const [chatCommand, setChatCommand] = useState('')
+  const [chatInputLeftPadding, setChatInputLeftPadding] = useState(12)
   const chatScrollRef = useRef(null)
   const chatSessionIdRef = useRef('')
+  const chatInputRef = useRef(null)
+  const chatCommandRef = useRef(null)
 
   useEffect(() => {
     try {
@@ -81,6 +160,23 @@ export default function FloatingChatbot() {
     }
   }, [chatMessages, isChatMinimized, isChatOpen])
 
+  useEffect(() => {
+    if (!chatInputRef.current) return
+    const inputEl = chatInputRef.current
+    inputEl.style.height = 'auto'
+    const nextHeight = Math.min(Math.max(inputEl.scrollHeight, 44), 140)
+    inputEl.style.height = `${nextHeight}px`
+  }, [chatInput, chatCommand])
+
+  useEffect(() => {
+    if (!chatCommand || !chatCommandRef.current) {
+      setChatInputLeftPadding(12)
+      return
+    }
+    const chipWidth = chatCommandRef.current.offsetWidth
+    setChatInputLeftPadding(chipWidth + 18)
+  }, [chatCommand])
+
   const sendChatMessage = async () => {
     const userMessage = chatInput.trim()
     if (!userMessage || isChatSending) return
@@ -103,6 +199,7 @@ export default function FloatingChatbot() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           chatInput: userMessage,
+          forcedIntent: chatCommand || undefined,
           sessionId: chatSessionIdRef.current,
           source: 'frontend-chatbot',
         }),
@@ -135,16 +232,18 @@ export default function FloatingChatbot() {
         },
       ])
     } catch (error) {
+      toastForChatIssue(error?.message || 'Unknown error')
       setChatMessages((current) => [
         ...current,
         {
           id: `e-${messageIdBase}`,
           role: 'assistant',
-          content: `I could not reach the assistant right now.\n\n**Reason:** ${error.message}`,
+          content: formatChatErrorMessage(error?.message || 'Unknown error'),
         },
       ])
     } finally {
       setIsChatSending(false)
+      setChatCommand('')
     }
   }
 
@@ -206,19 +305,44 @@ export default function FloatingChatbot() {
 
           <div className="border-t border-slate-200 bg-white p-3">
             <div className="flex items-end gap-2">
-              <textarea
-                rows={2}
-                value={chatInput}
-                onChange={(event) => setChatInput(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter' && !event.shiftKey) {
-                    event.preventDefault()
-                    sendChatMessage()
-                  }
-                }}
-                placeholder="Ask about listings..."
-                className="min-h-[44px] flex-1 resize-none rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-800 outline-none focus:border-teal-500"
-              />
+              <div className="relative flex-1">
+                {chatCommand ? (
+                  <button
+                    ref={chatCommandRef}
+                    type="button"
+                    onClick={() => setChatCommand('')}
+                    className="absolute left-2.5 top-3 z-10 inline-flex items-center rounded-full border border-teal-200 bg-teal-50 px-2 py-0.5 text-xs font-medium text-teal-700"
+                    aria-label={`Remove command @${chatCommand}`}
+                  >
+                    @{chatCommand}
+                    <span className="ml-1.5 text-teal-500">×</span>
+                  </button>
+                ) : null}
+                <textarea
+                  ref={chatInputRef}
+                  rows={1}
+                  value={chatInput}
+                  onChange={(event) => {
+                    const nextValue = event.target.value
+                    const commandMatch = nextValue.match(CHAT_COMMAND_REGEX)
+                    if (commandMatch) {
+                      setChatCommand(commandMatch[1].toLowerCase())
+                      setChatInput(nextValue.replace(CHAT_COMMAND_REGEX, ''))
+                      return
+                    }
+                    setChatInput(nextValue)
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter' && !event.shiftKey) {
+                      event.preventDefault()
+                      sendChatMessage()
+                    }
+                  }}
+                  placeholder="Ask about listings..."
+                  style={{ paddingLeft: `${chatInputLeftPadding}px` }}
+                  className="min-h-[44px] max-h-[140px] w-full resize-none overflow-y-auto rounded-xl border border-slate-300 pr-3 py-2 text-sm text-slate-800 outline-none focus:border-teal-500"
+                />
+              </div>
               <button
                 type="button"
                 onClick={sendChatMessage}
