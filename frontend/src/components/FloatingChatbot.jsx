@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import ReactMarkdown from 'react-markdown'
-import { Bot, MessageSquare, Minimize2, SendHorizontal, X } from 'lucide-react'
+import { AtSign, Bot, CheckCircle2, MessageSquare, Minimize2, Search, SendHorizontal, Sparkles, Trash2, X } from 'lucide-react'
 import toast from 'react-hot-toast'
 
 const CHAT_MESSAGES_STORAGE_KEY = 'estate-chatbot-messages-v1'
@@ -9,14 +9,33 @@ const CHAT_EMPTY_RESPONSE_FALLBACK =
   "I couldn't generate a full reply just now. The model may be under heavy load.\n\nPlease try again in a few seconds."
 const CHAT_OVERLOADED_FALLBACK =
   'The assistant is temporarily busy right now (provider is rate-limiting requests).\n\nPlease wait a moment and send your message again.'
-const CHAT_COMMAND_REGEX = /^@(validate|inquiry|search)\s+/i
+const CHAT_COMMAND_REGEX = /^@(validate|inquiry|search)(?:\s+|$)/i
+const PARTIAL_COMMAND_REGEX = /^@([a-z]*)$/i
+
+const CHAT_COMMANDS = [
+  {
+    name: 'validate',
+    description: 'Check listing price & detail accuracy',
+    icon: CheckCircle2,
+  },
+  {
+    name: 'inquiry',
+    description: 'Ask about a specific bproperty-XXXXX',
+    icon: Sparkles,
+  },
+  {
+    name: 'search',
+    description: 'Find properties by area, budget, beds…',
+    icon: Search,
+  },
+]
 
 const defaultChatMessages = [
   {
     id: 'welcome-1',
     role: 'assistant',
     content:
-      "Hi! I am your **Estate AI Assistant**.\n\nAsk me to:\n- validate listing price/details\n- answer questions about a `bproperty-XXXXX` listing\n- search properties by area and budget",
+      "Welcome to **Estate AI Assistant**.\n\nI can help you with three things right away:\n- `@validate` - review a listing's price and details\n- `@inquiry` - ask about a specific `bproperty-XXXXX`\n- `@search` - find homes by area, budget, beds, and more\n\nType **@** to see command suggestions, then add your request.",
   },
 ]
 
@@ -118,6 +137,10 @@ function getInitialChatMessages() {
   }
 }
 
+function createChatSessionId() {
+  return `chat-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
+}
+
 export default function FloatingChatbot() {
   const [chatMessages, setChatMessages] = useState(() => getInitialChatMessages())
   const [chatInput, setChatInput] = useState('')
@@ -125,11 +148,56 @@ export default function FloatingChatbot() {
   const [isChatMinimized, setIsChatMinimized] = useState(false)
   const [isChatSending, setIsChatSending] = useState(false)
   const [chatCommand, setChatCommand] = useState('')
-  const [chatInputLeftPadding, setChatInputLeftPadding] = useState(12)
+  const [suggestionPrefix, setSuggestionPrefix] = useState(null)
+  const [suggestionIndex, setSuggestionIndex] = useState(0)
   const chatScrollRef = useRef(null)
   const chatSessionIdRef = useRef('')
   const chatInputRef = useRef(null)
-  const chatCommandRef = useRef(null)
+
+  const commandSuggestions = useMemo(() => {
+    if (suggestionPrefix === null) return []
+    return CHAT_COMMANDS.filter((cmd) => cmd.name.startsWith(suggestionPrefix))
+  }, [suggestionPrefix])
+
+  const showSuggestions = commandSuggestions.length > 0
+
+  const commitCommand = (commandName) => {
+    setChatCommand(commandName)
+    setChatInput('')
+    setSuggestionPrefix(null)
+    setSuggestionIndex(0)
+    requestAnimationFrame(() => {
+      chatInputRef.current?.focus()
+    })
+  }
+
+  const clearCommand = () => {
+    setChatCommand('')
+    setSuggestionPrefix(null)
+    setSuggestionIndex(0)
+    requestAnimationFrame(() => {
+      chatInputRef.current?.focus()
+    })
+  }
+
+  const clearChat = () => {
+    setChatMessages(defaultChatMessages)
+    setChatInput('')
+    setChatCommand('')
+    setSuggestionPrefix(null)
+    setSuggestionIndex(0)
+    const freshSessionId = createChatSessionId()
+    chatSessionIdRef.current = freshSessionId
+    try {
+      localStorage.setItem(CHAT_MESSAGES_STORAGE_KEY, JSON.stringify(defaultChatMessages))
+      localStorage.setItem(CHAT_SESSION_STORAGE_KEY, freshSessionId)
+    } catch {
+      // Ignore localStorage write failures.
+    }
+    requestAnimationFrame(() => {
+      chatInputRef.current?.focus()
+    })
+  }
 
   useEffect(() => {
     try {
@@ -146,7 +214,7 @@ export default function FloatingChatbot() {
         chatSessionIdRef.current = existing
         return
       }
-      const newSessionId = `chat-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
+      const newSessionId = createChatSessionId()
       localStorage.setItem(CHAT_SESSION_STORAGE_KEY, newSessionId)
       chatSessionIdRef.current = newSessionId
     } catch {
@@ -167,15 +235,6 @@ export default function FloatingChatbot() {
     const nextHeight = Math.min(Math.max(inputEl.scrollHeight, 44), 140)
     inputEl.style.height = `${nextHeight}px`
   }, [chatInput, chatCommand])
-
-  useEffect(() => {
-    if (!chatCommand || !chatCommandRef.current) {
-      setChatInputLeftPadding(12)
-      return
-    }
-    const chipWidth = chatCommandRef.current.offsetWidth
-    setChatInputLeftPadding(chipWidth + 18)
-  }, [chatCommand])
 
   const sendChatMessage = async () => {
     const userMessage = chatInput.trim()
@@ -258,13 +317,23 @@ export default function FloatingChatbot() {
       Chat
     </button>
   ) : (
-    <aside className="fixed bottom-6 right-6 z-50 w-[min(92vw,380px)] overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
+    <aside className="fixed bottom-6 right-6 z-50 flex w-[min(94vw,440px)] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
       <div className="flex items-center justify-between bg-slate-900 px-4 py-3 text-white">
         <div className="flex items-center gap-2">
           <Bot size={16} aria-hidden />
           <span className="text-sm font-semibold">Estate AI Assistant</span>
         </div>
         <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={clearChat}
+            disabled={isChatSending}
+            className="rounded-md p-1 transition hover:bg-white/15 disabled:cursor-not-allowed disabled:opacity-60"
+            aria-label="Clear chat history"
+            title="Clear chat"
+          >
+            <Trash2 size={15} aria-hidden />
+          </button>
           <button
             type="button"
             onClick={() => setIsChatMinimized((value) => !value)}
@@ -286,7 +355,10 @@ export default function FloatingChatbot() {
 
       {isChatMinimized ? null : (
         <>
-          <div ref={chatScrollRef} className="max-h-80 overflow-y-auto bg-slate-50 px-3 py-3">
+          <div
+            ref={chatScrollRef}
+            className="max-h-[min(70vh,520px)] min-h-[320px] overflow-y-auto bg-slate-50 px-3 py-3"
+          >
             <div className="space-y-2.5">
               {chatMessages.map((msg) => (
                 <div
@@ -304,19 +376,80 @@ export default function FloatingChatbot() {
           </div>
 
           <div className="border-t border-slate-200 bg-white p-3">
-            <div className="flex items-end gap-2">
-              <div className="relative flex-1">
+            <div className="relative flex items-end gap-2">
+              {showSuggestions ? (
+                <div
+                  role="listbox"
+                  aria-label="Available commands"
+                  className="absolute bottom-full left-0 right-12 mb-2 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl ring-1 ring-black/5"
+                >
+                  <div className="border-b border-slate-100 bg-slate-50 px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                    Commands
+                  </div>
+                  {commandSuggestions.map((cmd, idx) => {
+                    const Icon = cmd.icon
+                    const isActive = idx === suggestionIndex
+                    return (
+                      <button
+                        type="button"
+                        key={cmd.name}
+                        onMouseDown={(event) => {
+                          event.preventDefault()
+                          commitCommand(cmd.name)
+                        }}
+                        onMouseEnter={() => setSuggestionIndex(idx)}
+                        className={`flex w-full items-center gap-2.5 px-3 py-2 text-left transition ${
+                          isActive ? 'bg-teal-50' : 'bg-white hover:bg-slate-50'
+                        }`}
+                      >
+                        <span
+                          className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${
+                            isActive ? 'bg-teal-100 text-teal-700' : 'bg-slate-100 text-slate-600'
+                          }`}
+                        >
+                          <Icon size={14} aria-hidden />
+                        </span>
+                        <span className="flex min-w-0 flex-1 flex-col">
+                          <span
+                            className={`font-mono text-sm font-semibold ${
+                              isActive ? 'text-teal-700' : 'text-slate-800'
+                            }`}
+                          >
+                            @{cmd.name}
+                          </span>
+                          <span className="truncate text-xs text-slate-500">{cmd.description}</span>
+                        </span>
+                        {isActive ? (
+                          <span className="shrink-0 rounded border border-slate-200 bg-white px-1.5 py-0.5 font-mono text-[10px] text-slate-500">
+                            ↵
+                          </span>
+                        ) : null}
+                      </button>
+                    )
+                  })}
+                </div>
+              ) : null}
+
+              <div
+                className={`flex min-h-[44px] flex-1 items-center gap-2 rounded-xl border bg-white px-2.5 py-2 transition ${
+                  chatCommand
+                    ? 'border-teal-300 ring-2 ring-teal-100 focus-within:border-teal-500'
+                    : 'border-slate-300 focus-within:border-teal-500 focus-within:ring-2 focus-within:ring-teal-100'
+                }`}
+              >
                 {chatCommand ? (
-                  <button
-                    ref={chatCommandRef}
-                    type="button"
-                    onClick={() => setChatCommand('')}
-                    className="absolute left-2.5 top-3 z-10 inline-flex items-center rounded-full border border-teal-200 bg-teal-50 px-2 py-0.5 text-xs font-medium text-teal-700"
-                    aria-label={`Remove command @${chatCommand}`}
-                  >
-                    @{chatCommand}
-                    <span className="ml-1.5 text-teal-500">×</span>
-                  </button>
+                  <span className="inline-flex shrink-0 items-center gap-1 rounded-md border border-teal-300 bg-gradient-to-br from-teal-50 to-teal-100 py-0.5 pl-1.5 pr-1 text-xs font-semibold text-teal-700 shadow-sm">
+                    <AtSign size={11} aria-hidden className="text-teal-500" strokeWidth={2.5} />
+                    <span className="font-mono">{chatCommand}</span>
+                    <button
+                      type="button"
+                      onClick={clearCommand}
+                      className="ml-0.5 inline-flex h-4 w-4 items-center justify-center rounded-full text-teal-500 transition hover:bg-teal-200 hover:text-teal-800"
+                      aria-label={`Remove command @${chatCommand}`}
+                    >
+                      <X size={10} strokeWidth={3} />
+                    </button>
+                  </span>
                 ) : null}
                 <textarea
                   ref={chatInputRef}
@@ -324,34 +457,93 @@ export default function FloatingChatbot() {
                   value={chatInput}
                   onChange={(event) => {
                     const nextValue = event.target.value
-                    const commandMatch = nextValue.match(CHAT_COMMAND_REGEX)
-                    if (commandMatch) {
-                      setChatCommand(commandMatch[1].toLowerCase())
+                    const fullMatch = nextValue.match(CHAT_COMMAND_REGEX)
+                    if (fullMatch) {
+                      setChatCommand(fullMatch[1].toLowerCase())
                       setChatInput(nextValue.replace(CHAT_COMMAND_REGEX, ''))
+                      setSuggestionPrefix(null)
+                      setSuggestionIndex(0)
                       return
                     }
                     setChatInput(nextValue)
+                    if (chatCommand) {
+                      setSuggestionPrefix(null)
+                      return
+                    }
+                    const partialMatch = nextValue.match(PARTIAL_COMMAND_REGEX)
+                    if (partialMatch) {
+                      setSuggestionPrefix(partialMatch[1].toLowerCase())
+                      setSuggestionIndex(0)
+                    } else {
+                      setSuggestionPrefix(null)
+                    }
                   }}
                   onKeyDown={(event) => {
+                    if (showSuggestions) {
+                      if (event.key === 'ArrowDown') {
+                        event.preventDefault()
+                        setSuggestionIndex((idx) => (idx + 1) % commandSuggestions.length)
+                        return
+                      }
+                      if (event.key === 'ArrowUp') {
+                        event.preventDefault()
+                        setSuggestionIndex(
+                          (idx) => (idx - 1 + commandSuggestions.length) % commandSuggestions.length,
+                        )
+                        return
+                      }
+                      if (event.key === 'Enter' || event.key === 'Tab') {
+                        event.preventDefault()
+                        const chosen = commandSuggestions[suggestionIndex]
+                        if (chosen) commitCommand(chosen.name)
+                        return
+                      }
+                      if (event.key === 'Escape') {
+                        event.preventDefault()
+                        setSuggestionPrefix(null)
+                        return
+                      }
+                    }
+                    if (event.key === 'Backspace' && chatInput === '' && chatCommand) {
+                      event.preventDefault()
+                      clearCommand()
+                      return
+                    }
                     if (event.key === 'Enter' && !event.shiftKey) {
                       event.preventDefault()
                       sendChatMessage()
                     }
                   }}
-                  placeholder="Ask about listings..."
-                  style={{ paddingLeft: `${chatInputLeftPadding}px` }}
-                  className="min-h-[44px] max-h-[140px] w-full resize-none overflow-y-auto rounded-xl border border-slate-300 pr-3 py-2 text-sm text-slate-800 outline-none focus:border-teal-500"
+                  onBlur={() => {
+                    setTimeout(() => setSuggestionPrefix(null), 120)
+                  }}
+                  placeholder={
+                    chatCommand
+                      ? `Type your ${chatCommand} request…`
+                      : 'Ask about listings, or type @ for commands…'
+                  }
+                  className="min-h-[28px] max-h-[140px] flex-1 min-w-0 resize-none overflow-y-auto border-0 bg-transparent p-0 pr-1 text-sm text-slate-800 outline-none placeholder:text-slate-400"
                 />
               </div>
               <button
                 type="button"
                 onClick={sendChatMessage}
                 disabled={isChatSending || !chatInput.trim()}
-                className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-slate-900 text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
+                className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-900 text-white shadow-sm transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
                 aria-label="Send chat message"
               >
                 <SendHorizontal size={16} aria-hidden />
               </button>
+            </div>
+            <div className="mt-2 flex items-center gap-2 text-[11px] text-slate-400">
+              <span>
+                Press <kbd className="rounded border border-slate-200 bg-slate-50 px-1 py-0.5 font-mono text-[10px] text-slate-600">@</kbd> for commands
+              </span>
+              <span aria-hidden>·</span>
+              <span>
+                <kbd className="rounded border border-slate-200 bg-slate-50 px-1 py-0.5 font-mono text-[10px] text-slate-600">Shift</kbd>+
+                <kbd className="rounded border border-slate-200 bg-slate-50 px-1 py-0.5 font-mono text-[10px] text-slate-600">Enter</kbd> for new line
+              </span>
             </div>
           </div>
         </>
