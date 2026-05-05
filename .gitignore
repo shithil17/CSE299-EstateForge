@@ -1,3 +1,5 @@
 node_modules/
 .env
 dist/
+*workflow.ts
+*workflows.d.ts
