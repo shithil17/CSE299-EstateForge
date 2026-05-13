@@ -5,6 +5,7 @@ import session from 'express-session'
 import dbRouter from './routes/db.js'
 import orchestratorRouter from './routes/orchestrator.js'
 import authRouter from './routes/auth.js'
+import propertiesRouter from './routes/properties.js'
 
 const app = express()
 app.use(cors())
@@ -28,13 +29,14 @@ app.get('/', (_req, res) => {
   res.type('json').send({
     ok: true,
     message: 'Estate Forge backend — use /api routes',
-    routes: ['/api/auth', '/api/db', '/api/orchestrator'],
+    routes: ['/api/auth', '/api/db', '/api/orchestrator', '/api/properties'],
   })
 })
 
 app.use('/api/auth', authRouter)
 app.use('/api/db', dbRouter)
 app.use('/api/orchestrator', orchestratorRouter)
+app.use('/api/properties', propertiesRouter)
 
 app.listen(process.env.PORT || 3001, () => {
   console.log(`Backend running on port ${process.env.PORT || 3001}`)
