@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import ReactMarkdown from 'react-markdown'
-import { AtSign, Bot, CheckCircle2, MessageSquare, Minimize2, Search, SendHorizontal, Sparkles, Trash2, X } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { AtSign, Bot, CheckCircle2, LogIn, MessageSquare, Minimize2, Search, SendHorizontal, Sparkles, Trash2, X } from 'lucide-react'
 import toast from 'react-hot-toast'
+import { useAuth } from '../context/AuthContext'
 
 const CHAT_MESSAGES_STORAGE_KEY = 'estate-chatbot-messages-v1'
 const CHAT_SESSION_STORAGE_KEY = 'estate-chatbot-session-id-v1'
@@ -9,6 +11,8 @@ const CHAT_EMPTY_RESPONSE_FALLBACK =
   "I couldn't generate a full reply just now. The model may be under heavy load.\n\nPlease try again in a few seconds."
 const CHAT_OVERLOADED_FALLBACK =
   'The assistant is temporarily busy right now (provider is rate-limiting requests).\n\nPlease wait a moment and send your message again.'
+const CHAT_LOGIN_REQUIRED_MESSAGE =
+  "You need to be signed in to chat with **Estate AI Assistant**.\n\nPlease [sign in to continue](/login). Once you're signed in, your message will go through."
 const CHAT_COMMAND_REGEX = /^@(validate|inquiry|search)(?:\s+|$)/i
 const PARTIAL_COMMAND_REGEX = /^@([a-z]*)$/i
 
@@ -154,6 +158,35 @@ export default function FloatingChatbot() {
   const chatSessionIdRef = useRef('')
   const chatInputRef = useRef(null)
 
+  const { user, loading: authLoading, refresh: refreshAuth } = useAuth()
+  const isAuthed = !!user
+
+  const markdownComponents = useMemo(
+    () => ({
+      a: ({ href, children, ...props }) => {
+        if (typeof href === 'string' && href.startsWith('/')) {
+          return (
+            <Link to={href} className="font-medium text-teal-700 underline-offset-2 hover:underline">
+              {children}
+            </Link>
+          )
+        }
+        return (
+          <a
+            href={href}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="font-medium text-teal-700 underline-offset-2 hover:underline"
+            {...props}
+          >
+            {children}
+          </a>
+        )
+      },
+    }),
+    [],
+  )
+
   const commandSuggestions = useMemo(() => {
     if (suggestionPrefix === null) return []
     return CHAT_COMMANDS.filter((cmd) => cmd.name.startsWith(suggestionPrefix))
@@ -242,6 +275,23 @@ export default function FloatingChatbot() {
 
     const messageIdBase = Date.now()
     const newUserMessage = { id: `u-${messageIdBase}`, role: 'user', content: userMessage }
+
+    const currentUser = await refreshAuth()
+    if (!currentUser) {
+      setChatMessages((current) => [
+        ...current,
+        newUserMessage,
+        {
+          id: `auth-${messageIdBase}`,
+          role: 'assistant',
+          content: CHAT_LOGIN_REQUIRED_MESSAGE,
+        },
+      ])
+      setChatInput('')
+      setChatCommand('')
+      return
+    }
+
     setChatMessages((current) => [...current, newUserMessage])
     setChatInput('')
     setIsChatSending(true)
@@ -369,13 +419,25 @@ export default function FloatingChatbot() {
                       : 'mr-auto border border-slate-200 bg-white text-slate-800'
                   }`}
                 >
-                  <ReactMarkdown>{msg.content}</ReactMarkdown>
+                  <ReactMarkdown components={markdownComponents}>{msg.content}</ReactMarkdown>
                 </div>
               ))}
             </div>
           </div>
 
           <div className="border-t border-slate-200 bg-white p-3">
+            {!authLoading && !isAuthed ? (
+              <div className="mb-2 flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                <LogIn size={14} aria-hidden className="mt-0.5 shrink-0" />
+                <span>
+                  Sign in to start chatting.{' '}
+                  <Link to="/login" className="font-semibold text-amber-900 underline-offset-2 hover:underline">
+                    Go to login
+                  </Link>
+                  .
+                </span>
+              </div>
+            ) : null}
             <div className="relative flex items-end gap-2">
               {showSuggestions ? (
                 <div

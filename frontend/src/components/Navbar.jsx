@@ -1,6 +1,6 @@
-﻿import { useCallback, useEffect, useState } from 'react'
-import { NavLink } from 'react-router-dom'
+﻿import { NavLink } from 'react-router-dom'
 import toast from 'react-hot-toast'
+import { useAuth } from '../context/AuthContext'
 
 const navClass = ({ isActive }) =>
   [
@@ -11,51 +11,7 @@ const navClass = ({ isActive }) =>
   ].join(' ')
 
 export default function Navbar() {
-  const [user, setUser] = useState(null)
-
-  const loadUserFromSession = useCallback(async () => {
-    try {
-      const res = await fetch('/api/auth/me', { credentials: 'include' })
-      if (!res.ok) {
-        setUser(null)
-        return
-      }
-      const data = await res.json()
-      setUser(data.user ?? null)
-    } catch {
-      setUser(null)
-    }
-  }, [])
-
-  useEffect(() => {
-    let cancelled = false
-    ;(async () => {
-      try {
-        const res = await fetch('/api/auth/me', { credentials: 'include' })
-        if (cancelled) return
-        if (!res.ok) {
-          setUser(null)
-          return
-        }
-        const data = await res.json()
-        if (cancelled) return
-        setUser(data.user ?? null)
-      } catch {
-        if (!cancelled) setUser(null)
-      }
-    })()
-    return () => {
-      cancelled = true
-    }
-  }, [])
-
-  useEffect(() => {
-    function onAuthChanged() {
-      void loadUserFromSession()
-    }
-    window.addEventListener('auth-changed', onAuthChanged)
-    return () => window.removeEventListener('auth-changed', onAuthChanged)
-  }, [loadUserFromSession])
+  const { user, refresh } = useAuth()
 
   async function handleLogout() {
     try {
@@ -67,7 +23,7 @@ export default function Navbar() {
         toast.error('Could not log out.')
         return
       }
-      setUser(null)
+      await refresh()
       toast.success('Signed out.')
     } catch {
       toast.error('Network error.')

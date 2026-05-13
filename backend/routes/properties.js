@@ -127,12 +127,12 @@ router.get('/', async (req, res) => {
 
   const offset = (page - 1) * pageSize
 
+  let conn
   try {
-    const conn = await getConnection()
+    conn = await getConnection()
     const [countRows] = await conn.execute(countSql, params)
     const total = Number(countRows[0]?.total ?? 0)
     const [items] = await conn.execute(listSql, [...params, pageSize, offset])
-    await conn.end()
 
     const totalPages = Math.max(1, Math.ceil(total / pageSize))
 
@@ -145,6 +145,14 @@ router.get('/', async (req, res) => {
     })
   } catch (err) {
     res.status(500).json({ error: err.message })
+  } finally {
+    if (conn) {
+      try {
+        await conn.end()
+      } catch {
+        /* ignore close errors */
+      }
+    }
   }
 })
 
@@ -183,10 +191,10 @@ router.get('/:id', async (req, res) => {
     LIMIT 1
   `
 
+  let conn
   try {
-    const conn = await getConnection()
+    conn = await getConnection()
     const [rows] = await conn.execute(detailSql, [id])
-    await conn.end()
 
     if (!rows.length) {
       return res.status(404).json({ error: 'Property not found.' })
@@ -194,6 +202,14 @@ router.get('/:id', async (req, res) => {
     res.json({ item: rows[0] })
   } catch (err) {
     res.status(500).json({ error: err.message })
+  } finally {
+    if (conn) {
+      try {
+        await conn.end()
+      } catch {
+        /* ignore close errors */
+      }
+    }
   }
 })
 
