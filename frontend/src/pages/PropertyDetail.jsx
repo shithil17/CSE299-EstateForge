@@ -173,23 +173,48 @@ export default function PropertyDetail() {
     setScheduleView('quick')
   }
 
-  function handleSubmitQuick(e) {
+  async function handleSubmitQuick(e) {
     e.preventDefault()
     if (!scheduleForm.preferredDate) {
       toast.error('Please pick a preferred date and time.')
       return
     }
     setScheduling(true)
-    setTimeout(() => {
-      setScheduling(false)
+    try {
+      const meRes = await fetch('/api/auth/me', { credentials: 'include' })
+      if (!meRes.ok) {
+        toast.error('Please log in to use Quick Schedule.')
+        return
+      }
+      const { user } = await meRes.json()
+      const res = await fetch('/api/schedule', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({
+          propertyId: id,
+          name: user.name,
+          phone: user.phone,
+          email: user.email,
+          preferredDate: scheduleForm.preferredDate,
+          note: '',
+          scheduleType: 'quick',
+        }),
+      })
+      const data = await res.json()
+      if (!res.ok) throw new Error(data.error || 'Scheduling failed.')
       setScheduleOpen(false)
       setScheduleView('confirm')
       setScheduleForm((prev) => ({ ...prev, preferredDate: '' }))
-      toast.success('Schedule requested with your existing information.')
-    }, 600)
+      toast.success('Visit scheduled! We will be in touch shortly.')
+    } catch (err) {
+      toast.error(err.message || 'Something went wrong. Please try again.')
+    } finally {
+      setScheduling(false)
+    }
   }
 
-  function handleSubmitNewInfo(e) {
+  async function handleSubmitNewInfo(e) {
     e.preventDefault()
     const email = scheduleForm.email.trim()
     if (!scheduleForm.name.trim() || !scheduleForm.phone.trim() || !email) {
@@ -201,13 +226,32 @@ export default function PropertyDetail() {
       return
     }
     setScheduling(true)
-    setTimeout(() => {
-      setScheduling(false)
+    try {
+      const res = await fetch('/api/schedule', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({
+          propertyId: id,
+          name: scheduleForm.name.trim(),
+          phone: scheduleForm.phone.trim(),
+          email,
+          preferredDate: scheduleForm.preferredDate,
+          note: scheduleForm.note.trim(),
+          scheduleType: 'new_info',
+        }),
+      })
+      const data = await res.json()
+      if (!res.ok) throw new Error(data.error || 'Scheduling failed.')
       setScheduleOpen(false)
       setScheduleView('confirm')
       setScheduleForm({ name: '', phone: '', email: '', preferredDate: '', note: '' })
-      toast.success('Schedule request submitted with your new details.')
-    }, 600)
+      toast.success('Visit scheduled! We will be in touch shortly.')
+    } catch (err) {
+      toast.error(err.message || 'Something went wrong. Please try again.')
+    } finally {
+      setScheduling(false)
+    }
   }
 
   useEffect(() => {
