@@ -9,6 +9,7 @@ import {
   Building2,
   CalendarClock,
   CalendarPlus,
+  Clock,
   ChevronRight,
   ClipboardList,
   Compass,
@@ -27,6 +28,81 @@ import {
   Zap,
 } from 'lucide-react'
 import { getPropertyVisual } from '../data/propertyVisuals.js'
+
+const BUSINESS_START_HOUR = 9
+const BUSINESS_END_HOUR = 17
+const TIME_SLOTS = Array.from({ length: (BUSINESS_END_HOUR - BUSINESS_START_HOUR) * 2 + 1 }, (_, i) => {
+  const totalMinutes = BUSINESS_START_HOUR * 60 + i * 30
+  const hour = Math.floor(totalMinutes / 60)
+  const minute = totalMinutes % 60
+  return `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`
+})
+
+function getDateInputValue(date = new Date()) {
+  const year = date.getFullYear()
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+  return `${year}-${month}-${day}`
+}
+
+function splitScheduleValue(value) {
+  const [date = '', timeWithSeconds = ''] = String(value || '').split('T')
+  return {
+    date,
+    time: timeWithSeconds.slice(0, 5),
+  }
+}
+
+function buildScheduleValue(date, time) {
+  return date && time ? `${date}T${time}` : ''
+}
+
+function formatTimeLabel(time) {
+  const [hourText, minuteText] = time.split(':')
+  const hour = Number(hourText)
+  const period = hour >= 12 ? 'PM' : 'AM'
+  const displayHour = hour % 12 || 12
+  return `${displayHour}:${minuteText} ${period}`
+}
+
+function isTimeInBusinessHours(time) {
+  const [hourText, minuteText] = String(time || '').split(':')
+  const hour = Number(hourText)
+  const minute = Number(minuteText)
+  if (!Number.isInteger(hour) || !Number.isInteger(minute)) return false
+  const minutes = hour * 60 + minute
+  return minutes >= BUSINESS_START_HOUR * 60 && minutes <= BUSINESS_END_HOUR * 60
+}
+
+function isPastSchedule(date, time) {
+  if (!date || !time) return false
+  return new Date(`${date}T${time}:00`) <= new Date()
+}
+
+function getScheduleValidationError(value) {
+  const { date, time } = splitScheduleValue(value)
+  if (!date || !time) return 'Please pick a preferred date and time.'
+  if (date < getDateInputValue()) return 'Please choose today or a future date.'
+  if (!isTimeInBusinessHours(time)) return 'Please choose a time between 9:00 AM and 5:00 PM.'
+  if (isPastSchedule(date, time)) return 'Please choose a future appointment time.'
+  return ''
+}
+
+function formatScheduleDisplay(value) {
+  const { date, time } = splitScheduleValue(value)
+  if (!date || !time) return 'Select a date and time'
+  try {
+    return new Intl.DateTimeFormat('en-BD', {
+      weekday: 'short',
+      month: 'short',
+      day: 'numeric',
+      hour: 'numeric',
+      minute: '2-digit',
+    }).format(new Date(`${date}T${time}:00`))
+  } catch {
+    return `${date} at ${formatTimeLabel(time)}`
+  }
+}
 
 function formatBdt(value) {
   if (value === null || value === undefined || value === '') return '—'
@@ -126,6 +202,77 @@ function DetailRow({ label, value }) {
   )
 }
 
+function ScheduleDateTimePicker({ idPrefix, value, onChange, autoFocus = false }) {
+  const today = getDateInputValue()
+  const { date, time } = splitScheduleValue(value)
+
+  function handleDateChange(nextDate) {
+    if (!nextDate) {
+      onChange('')
+      return
+    }
+    const nextTime = nextDate >= today && time && !isPastSchedule(nextDate, time) ? time : ''
+    onChange(nextTime ? buildScheduleValue(nextDate, nextTime) : `${nextDate}T`)
+  }
+
+  return (
+    <div className="rounded-2xl border border-slate-200 bg-gradient-to-br from-white to-slate-50 p-3 shadow-sm">
+      <label
+        htmlFor={`${idPrefix}-date`}
+        className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-slate-500"
+      >
+        <CalendarClock size={14} aria-hidden className="text-teal-600" />
+        Preferred date
+      </label>
+      <div className="mt-2 grid gap-3 sm:grid-cols-[1fr_auto] sm:items-center">
+        <input
+          id={`${idPrefix}-date`}
+          type="date"
+          required
+          autoFocus={autoFocus}
+          min={today}
+          value={date}
+          onChange={(e) => handleDateChange(e.target.value)}
+          className="h-12 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-medium text-slate-900 shadow-inner outline-none transition focus:border-teal-500 focus:ring-2 focus:ring-teal-100"
+        />
+        <div className="rounded-xl bg-teal-50 px-3 py-2 text-xs font-medium text-teal-800 ring-1 ring-teal-100">
+          {formatScheduleDisplay(value)}
+        </div>
+      </div>
+
+      <div className="mt-4 flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
+        <Clock size={14} aria-hidden className="text-teal-600" />
+        Time slot
+      </div>
+      <div className="mt-2 grid grid-cols-3 gap-2 sm:grid-cols-4">
+        {TIME_SLOTS.map((slot) => {
+          const disabled = !date || date < today || isPastSchedule(date, slot)
+          const selected = time === slot
+          return (
+            <button
+              key={slot}
+              type="button"
+              disabled={disabled}
+              onClick={() => onChange(buildScheduleValue(date, slot))}
+              className={`rounded-xl border px-2.5 py-2 text-xs font-semibold transition focus:outline-none focus:ring-2 focus:ring-teal-200 ${
+                selected
+                  ? 'border-teal-500 bg-teal-500 text-white shadow-sm'
+                  : 'border-slate-200 bg-white text-slate-700 hover:border-teal-300 hover:bg-teal-50'
+              } disabled:cursor-not-allowed disabled:border-slate-100 disabled:bg-slate-50 disabled:text-slate-300 disabled:shadow-none`}
+            >
+              {formatTimeLabel(slot)}
+            </button>
+          )
+        })}
+      </div>
+      <p className="mt-3 text-[11px] leading-relaxed text-slate-500">
+        Appointments are available from 9:00 AM to 5:00 PM. Past dates and past
+        time slots are disabled automatically.
+      </p>
+    </div>
+  )
+}
+
 export default function PropertyDetail() {
   const { id } = useParams()
   const navigate = useNavigate()
@@ -175,8 +322,9 @@ export default function PropertyDetail() {
 
   async function handleSubmitQuick(e) {
     e.preventDefault()
-    if (!scheduleForm.preferredDate) {
-      toast.error('Please pick a preferred date and time.')
+    const scheduleError = getScheduleValidationError(scheduleForm.preferredDate)
+    if (scheduleError) {
+      toast.error(scheduleError)
       return
     }
     setScheduling(true)
@@ -197,7 +345,7 @@ export default function PropertyDetail() {
           phone: user.phone,
           email: user.email,
           preferredDate: scheduleForm.preferredDate,
-          note: '',
+          note: scheduleForm.note.trim(),
           scheduleType: 'quick',
         }),
       })
@@ -205,7 +353,7 @@ export default function PropertyDetail() {
       if (!res.ok) throw new Error(data.error || 'Scheduling failed.')
       setScheduleOpen(false)
       setScheduleView('confirm')
-      setScheduleForm((prev) => ({ ...prev, preferredDate: '' }))
+      setScheduleForm((prev) => ({ ...prev, preferredDate: '', note: '' }))
       toast.success('Visit scheduled! We will be in touch shortly.')
     } catch (err) {
       toast.error(err.message || 'Something went wrong. Please try again.')
@@ -223,6 +371,11 @@ export default function PropertyDetail() {
     }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       toast.error('Please enter a valid email address.')
+      return
+    }
+    const scheduleError = getScheduleValidationError(scheduleForm.preferredDate)
+    if (scheduleError) {
+      toast.error(scheduleError)
       return
     }
     setScheduling(true)
@@ -654,7 +807,7 @@ export default function PropertyDetail() {
             className="absolute inset-0 bg-slate-900/60 backdrop-blur-sm transition disabled:cursor-not-allowed"
           />
 
-          <div className="relative w-full max-w-md overflow-hidden rounded-2xl bg-white shadow-2xl ring-1 ring-slate-200">
+          <div className="relative max-h-[calc(100vh-3rem)] w-full max-w-md overflow-y-auto rounded-2xl bg-white shadow-2xl ring-1 ring-slate-200">
             <div className="flex items-start justify-between gap-3 border-b border-slate-100 px-6 py-4">
               <div className="flex items-center gap-3">
                 <span className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-gradient-to-br from-teal-100 to-emerald-100 text-emerald-700">
@@ -749,19 +902,29 @@ export default function PropertyDetail() {
                 </div>
 
                 <div className="mt-4">
-                  <label htmlFor="quick-schedule-date" className="text-xs font-medium uppercase tracking-wide text-slate-500">
-                    Preferred date & time
-                  </label>
-                  <input
-                    id="quick-schedule-date"
-                    type="datetime-local"
-                    required
-                    autoFocus
+                  <ScheduleDateTimePicker
+                    idPrefix="quick-schedule"
                     value={scheduleForm.preferredDate}
-                    onChange={(e) =>
-                      setScheduleForm((prev) => ({ ...prev, preferredDate: e.target.value }))
+                    autoFocus
+                    onChange={(preferredDate) =>
+                      setScheduleForm((prev) => ({ ...prev, preferredDate }))
                     }
-                    className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm focus:border-teal-500 focus:outline-none focus:ring-1 focus:ring-teal-500"
+                  />
+                </div>
+
+                <div className="mt-4">
+                  <label htmlFor="quick-schedule-note" className="text-xs font-medium uppercase tracking-wide text-slate-500">
+                    Note <span className="text-slate-400">(optional)</span>
+                  </label>
+                  <textarea
+                    id="quick-schedule-note"
+                    rows={2}
+                    value={scheduleForm.note}
+                    onChange={(e) =>
+                      setScheduleForm((prev) => ({ ...prev, note: e.target.value }))
+                    }
+                    className="mt-1 w-full resize-none rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm placeholder:text-slate-400 focus:border-teal-500 focus:outline-none focus:ring-1 focus:ring-teal-500"
+                    placeholder="Anything the lister should know?"
                   />
                 </div>
 
@@ -843,17 +1006,12 @@ export default function PropertyDetail() {
                     />
                   </div>
                   <div>
-                    <label htmlFor="schedule-date" className="text-xs font-medium uppercase tracking-wide text-slate-500">
-                      Preferred date & time
-                    </label>
-                    <input
-                      id="schedule-date"
-                      type="datetime-local"
+                    <ScheduleDateTimePicker
+                      idPrefix="schedule"
                       value={scheduleForm.preferredDate}
-                      onChange={(e) =>
-                        setScheduleForm((prev) => ({ ...prev, preferredDate: e.target.value }))
+                      onChange={(preferredDate) =>
+                        setScheduleForm((prev) => ({ ...prev, preferredDate }))
                       }
-                      className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm focus:border-teal-500 focus:outline-none focus:ring-1 focus:ring-teal-500"
                     />
                   </div>
                   <div>
