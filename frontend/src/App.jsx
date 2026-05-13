@@ -6,7 +6,9 @@ import AITools from './pages/AITools'
 import Contact from './pages/Contact'
 import CostEstimator from './pages/CostEstimator'
 import Home from './pages/Home'
+import Login from './pages/Login'
 import Properties from './pages/Properties'
+import Signup from './pages/Signup'
 import FloatingChatbot from './components/FloatingChatbot'
 
 export default function App() {
@@ -21,6 +23,8 @@ export default function App() {
             <Route path="/ai-tools" element={<AITools />} />
             <Route path="/cost-estimator" element={<CostEstimator />} />
             <Route path="/contact" element={<Contact />} />
+            <Route path="/login" element={<Login />} />
+            <Route path="/signup" element={<Signup />} />
           </Routes>
         </main>
         <Footer />
