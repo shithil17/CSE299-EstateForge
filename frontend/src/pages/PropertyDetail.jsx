@@ -1,17 +1,21 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
+import toast from 'react-hot-toast'
 import {
   ArrowLeft,
   BadgeCheck,
   Bath,
   BedDouble,
   Building2,
+  CalendarClock,
+  CalendarPlus,
   ChevronRight,
   ClipboardList,
   Compass,
   Heart,
   Loader2,
   MapPin,
+  Pencil,
   Phone,
   Ruler,
   ShieldCheck,
@@ -19,6 +23,8 @@ import {
   Sparkles,
   Tag,
   Wrench,
+  X,
+  Zap,
 } from 'lucide-react'
 import { getPropertyVisual } from '../data/propertyVisuals.js'
 
@@ -126,6 +132,83 @@ export default function PropertyDetail() {
   const [item, setItem] = useState(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
+  const [scheduleOpen, setScheduleOpen] = useState(false)
+  const [scheduleView, setScheduleView] = useState('confirm')
+  const [scheduleForm, setScheduleForm] = useState({
+    name: '',
+    phone: '',
+    email: '',
+    preferredDate: '',
+    note: '',
+  })
+  const [scheduling, setScheduling] = useState(false)
+
+  useEffect(() => {
+    if (!scheduleOpen) return
+    function onKey(e) {
+      if (e.key === 'Escape') closeSchedule()
+    }
+    window.addEventListener('keydown', onKey)
+    const prevOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      document.body.style.overflow = prevOverflow
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scheduleOpen])
+
+  function openSchedule() {
+    setScheduleView('confirm')
+    setScheduleOpen(true)
+  }
+
+  function closeSchedule() {
+    if (scheduling) return
+    setScheduleOpen(false)
+    setScheduleView('confirm')
+  }
+
+  function handleQuickSchedule() {
+    setScheduleView('quick')
+  }
+
+  function handleSubmitQuick(e) {
+    e.preventDefault()
+    if (!scheduleForm.preferredDate) {
+      toast.error('Please pick a preferred date and time.')
+      return
+    }
+    setScheduling(true)
+    setTimeout(() => {
+      setScheduling(false)
+      setScheduleOpen(false)
+      setScheduleView('confirm')
+      setScheduleForm((prev) => ({ ...prev, preferredDate: '' }))
+      toast.success('Schedule requested with your existing information.')
+    }, 600)
+  }
+
+  function handleSubmitNewInfo(e) {
+    e.preventDefault()
+    const email = scheduleForm.email.trim()
+    if (!scheduleForm.name.trim() || !scheduleForm.phone.trim() || !email) {
+      toast.error('Please fill in your name, phone, and email.')
+      return
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      toast.error('Please enter a valid email address.')
+      return
+    }
+    setScheduling(true)
+    setTimeout(() => {
+      setScheduling(false)
+      setScheduleOpen(false)
+      setScheduleView('confirm')
+      setScheduleForm({ name: '', phone: '', email: '', preferredDate: '', note: '' })
+      toast.success('Schedule request submitted with your new details.')
+    }, 600)
+  }
 
   useEffect(() => {
     if (!id) return
@@ -501,6 +584,279 @@ export default function PropertyDetail() {
           </aside>
         </div>
       </div>
+
+      <button
+        type="button"
+        onClick={openSchedule}
+        aria-label="Schedule a visit"
+        className="group fixed bottom-6 left-6 z-50 inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-teal-500 to-emerald-500 px-5 py-3.5 text-sm font-semibold text-white shadow-xl ring-1 ring-white/20 transition hover:from-teal-600 hover:to-emerald-600 hover:shadow-2xl focus:outline-none focus:ring-2 focus:ring-teal-300 focus:ring-offset-2 sm:px-6"
+      >
+        <CalendarClock size={18} aria-hidden className="transition group-hover:rotate-[-6deg]" />
+        <span>Schedule</span>
+      </button>
+
+      {scheduleOpen ? (
+        <div
+          className="fixed inset-0 z-[60] flex items-end justify-center px-4 pb-6 pt-12 sm:items-center sm:p-6"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="schedule-dialog-title"
+        >
+          <button
+            type="button"
+            aria-label="Close schedule dialog"
+            onClick={closeSchedule}
+            disabled={scheduling}
+            className="absolute inset-0 bg-slate-900/60 backdrop-blur-sm transition disabled:cursor-not-allowed"
+          />
+
+          <div className="relative w-full max-w-md overflow-hidden rounded-2xl bg-white shadow-2xl ring-1 ring-slate-200">
+            <div className="flex items-start justify-between gap-3 border-b border-slate-100 px-6 py-4">
+              <div className="flex items-center gap-3">
+                <span className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-gradient-to-br from-teal-100 to-emerald-100 text-emerald-700">
+                  <CalendarPlus size={18} aria-hidden />
+                </span>
+                <div>
+                  <h2 id="schedule-dialog-title" className="text-base font-semibold text-slate-900">
+                    Confirm request
+                  </h2>
+                  <p className="text-xs text-slate-500">
+                    {scheduleView === 'confirm'
+                      ? 'How would you like to schedule a visit?'
+                      : scheduleView === 'quick'
+                        ? 'Pick a date and time — we will use your existing info.'
+                        : 'Share your details and we will get back to you.'}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={closeSchedule}
+                disabled={scheduling}
+                aria-label="Close"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-full text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <X size={16} aria-hidden />
+              </button>
+            </div>
+
+            {scheduleView === 'confirm' && (
+              <div className="px-6 py-5">
+                <p className="text-sm text-slate-600">
+                  You're scheduling a visit for{' '}
+                  <span className="font-semibold text-slate-900">
+                    {item.building_type || 'this property'}
+                  </span>
+                  {item.zone ? <> in <span className="font-semibold text-slate-900">{item.zone}</span></> : null}
+                  . Choose how to proceed.
+                </p>
+
+                <div className="mt-5 flex flex-col gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setScheduleView('form')}
+                    className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm font-semibold text-slate-800 transition hover:border-slate-400 hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-slate-300"
+                  >
+                    <Pencil size={15} aria-hidden />
+                    Enter new information
+                  </button>
+
+                  <div className="group relative">
+                    <button
+                      type="button"
+                      onClick={handleQuickSchedule}
+                      disabled={scheduling}
+                      className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-teal-500 to-emerald-500 px-4 py-3 text-sm font-semibold text-white shadow-sm transition hover:from-teal-600 hover:to-emerald-600 focus:outline-none focus:ring-2 focus:ring-teal-300 disabled:cursor-not-allowed disabled:opacity-70"
+                      aria-describedby="quick-schedule-tooltip"
+                    >
+                      {scheduling ? (
+                        <Loader2 size={15} aria-hidden className="animate-spin" />
+                      ) : (
+                        <Zap size={15} aria-hidden />
+                      )}
+                      Quick Schedule
+                    </button>
+                    <span
+                      id="quick-schedule-tooltip"
+                      role="tooltip"
+                      className="pointer-events-none absolute left-1/2 top-full z-10 mt-2 w-max max-w-[240px] -translate-x-1/2 rounded-md bg-slate-900 px-3 py-1.5 text-xs font-medium text-white opacity-0 shadow-lg transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100"
+                    >
+                      Requests schedule with existing information
+                      <span
+                        aria-hidden
+                        className="absolute -top-1 left-1/2 h-2 w-2 -translate-x-1/2 rotate-45 bg-slate-900"
+                      />
+                    </span>
+                  </div>
+                </div>
+
+                <p className="mt-4 text-[11px] leading-relaxed text-slate-400">
+                  Quick Schedule uses the contact details on your account. Choose
+                  "Enter new information" to provide alternate details for this request.
+                </p>
+              </div>
+            )}
+
+            {scheduleView === 'quick' && (
+              <form onSubmit={handleSubmitQuick} className="px-6 py-5">
+                <div className="rounded-lg border border-emerald-100 bg-emerald-50/60 px-3 py-2.5 text-xs text-emerald-800">
+                  <span className="font-semibold">Using your existing info.</span>{' '}
+                  Just let us know when you'd like to visit.
+                </div>
+
+                <div className="mt-4">
+                  <label htmlFor="quick-schedule-date" className="text-xs font-medium uppercase tracking-wide text-slate-500">
+                    Preferred date & time
+                  </label>
+                  <input
+                    id="quick-schedule-date"
+                    type="datetime-local"
+                    required
+                    autoFocus
+                    value={scheduleForm.preferredDate}
+                    onChange={(e) =>
+                      setScheduleForm((prev) => ({ ...prev, preferredDate: e.target.value }))
+                    }
+                    className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm focus:border-teal-500 focus:outline-none focus:ring-1 focus:ring-teal-500"
+                  />
+                </div>
+
+                <div className="mt-5 flex items-center justify-between gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setScheduleView('confirm')}
+                    disabled={scheduling}
+                    className="inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    <ArrowLeft size={14} aria-hidden />
+                    Back
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={scheduling}
+                    className="inline-flex items-center justify-center gap-2 rounded-lg bg-gradient-to-r from-teal-500 to-emerald-500 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:from-teal-600 hover:to-emerald-600 focus:outline-none focus:ring-2 focus:ring-teal-300 disabled:cursor-not-allowed disabled:opacity-70"
+                  >
+                    {scheduling ? (
+                      <Loader2 size={15} aria-hidden className="animate-spin" />
+                    ) : (
+                      <Zap size={15} aria-hidden />
+                    )}
+                    Confirm Quick Schedule
+                  </button>
+                </div>
+              </form>
+            )}
+
+            {scheduleView === 'form' && (
+              <form onSubmit={handleSubmitNewInfo} className="px-6 py-5">
+                <div className="space-y-3">
+                  <div>
+                    <label htmlFor="schedule-name" className="text-xs font-medium uppercase tracking-wide text-slate-500">
+                      Full name
+                    </label>
+                    <input
+                      id="schedule-name"
+                      type="text"
+                      required
+                      value={scheduleForm.name}
+                      onChange={(e) =>
+                        setScheduleForm((prev) => ({ ...prev, name: e.target.value }))
+                      }
+                      className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm placeholder:text-slate-400 focus:border-teal-500 focus:outline-none focus:ring-1 focus:ring-teal-500"
+                      placeholder="Your name"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="schedule-phone" className="text-xs font-medium uppercase tracking-wide text-slate-500">
+                      Phone
+                    </label>
+                    <input
+                      id="schedule-phone"
+                      type="tel"
+                      required
+                      value={scheduleForm.phone}
+                      onChange={(e) =>
+                        setScheduleForm((prev) => ({ ...prev, phone: e.target.value }))
+                      }
+                      className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm placeholder:text-slate-400 focus:border-teal-500 focus:outline-none focus:ring-1 focus:ring-teal-500"
+                      placeholder="+880 1XXX-XXXXXX"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="schedule-email" className="text-xs font-medium uppercase tracking-wide text-slate-500">
+                      Email
+                    </label>
+                    <input
+                      id="schedule-email"
+                      type="email"
+                      required
+                      value={scheduleForm.email}
+                      onChange={(e) =>
+                        setScheduleForm((prev) => ({ ...prev, email: e.target.value }))
+                      }
+                      className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm placeholder:text-slate-400 focus:border-teal-500 focus:outline-none focus:ring-1 focus:ring-teal-500"
+                      placeholder="you@example.com"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="schedule-date" className="text-xs font-medium uppercase tracking-wide text-slate-500">
+                      Preferred date & time
+                    </label>
+                    <input
+                      id="schedule-date"
+                      type="datetime-local"
+                      value={scheduleForm.preferredDate}
+                      onChange={(e) =>
+                        setScheduleForm((prev) => ({ ...prev, preferredDate: e.target.value }))
+                      }
+                      className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm focus:border-teal-500 focus:outline-none focus:ring-1 focus:ring-teal-500"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="schedule-note" className="text-xs font-medium uppercase tracking-wide text-slate-500">
+                      Note <span className="text-slate-400">(optional)</span>
+                    </label>
+                    <textarea
+                      id="schedule-note"
+                      rows={2}
+                      value={scheduleForm.note}
+                      onChange={(e) =>
+                        setScheduleForm((prev) => ({ ...prev, note: e.target.value }))
+                      }
+                      className="mt-1 w-full resize-none rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm placeholder:text-slate-400 focus:border-teal-500 focus:outline-none focus:ring-1 focus:ring-teal-500"
+                      placeholder="Anything the lister should know?"
+                    />
+                  </div>
+                </div>
+
+                <div className="mt-5 flex items-center justify-between gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setScheduleView('confirm')}
+                    disabled={scheduling}
+                    className="inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    <ArrowLeft size={14} aria-hidden />
+                    Back
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={scheduling}
+                    className="inline-flex items-center justify-center gap-2 rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-700 disabled:cursor-not-allowed disabled:opacity-70"
+                  >
+                    {scheduling ? (
+                      <Loader2 size={15} aria-hidden className="animate-spin" />
+                    ) : (
+                      <CalendarPlus size={15} aria-hidden />
+                    )}
+                    Submit request
+                  </button>
+                </div>
+              </form>
+            )}
+          </div>
+        </div>
+      ) : null}
     </div>
   )
 }

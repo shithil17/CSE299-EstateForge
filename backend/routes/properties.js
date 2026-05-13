@@ -156,6 +156,49 @@ router.get('/', async (req, res) => {
   }
 })
 
+/** Random sample rows (same shape as list endpoint) for home page spotlights. */
+router.get('/random', async (req, res) => {
+  let limit = parsePositiveInt(req.query.limit, 3)
+  if (limit > 10) limit = 10
+
+  const sql = `
+    SELECT
+      id,
+      purpose,
+      building_type,
+      building_nature,
+      division,
+      city,
+      zone,
+      locality,
+      price,
+      area,
+      num_bed_rooms,
+      num_bath_rooms,
+      property_overview
+    FROM properties
+    ORDER BY RAND()
+    LIMIT ?
+  `
+
+  let conn
+  try {
+    conn = await getConnection()
+    const [items] = await conn.execute(sql, [limit])
+    res.json({ items })
+  } catch (err) {
+    res.status(500).json({ error: err.message })
+  } finally {
+    if (conn) {
+      try {
+        await conn.end()
+      } catch {
+        /* ignore close errors */
+      }
+    }
+  }
+})
+
 router.get('/:id', async (req, res) => {
   const id = String(req.params.id ?? '').trim()
   if (!id) {
