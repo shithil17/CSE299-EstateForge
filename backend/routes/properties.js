@@ -148,4 +148,53 @@ router.get('/', async (req, res) => {
   }
 })
 
+router.get('/:id', async (req, res) => {
+  const id = String(req.params.id ?? '').trim()
+  if (!id) {
+    return res.status(400).json({ error: 'Property id is required.' })
+  }
+
+  const detailSql = `
+    SELECT
+      id,
+      purpose,
+      building_nature,
+      building_type,
+      division,
+      city,
+      zone,
+      locality,
+      address,
+      price,
+      area,
+      num_bed_rooms,
+      num_bath_rooms,
+      relaxation_amenity_count,
+      security_amenity_count,
+      maintenance_or_cleaning_amenity_count,
+      social_amenity_count,
+      expendable_amenity_count,
+      service_staff_amenity_count,
+      unclassify_amenity_count,
+      property_description,
+      property_overview
+    FROM properties
+    WHERE id = ?
+    LIMIT 1
+  `
+
+  try {
+    const conn = await getConnection()
+    const [rows] = await conn.execute(detailSql, [id])
+    await conn.end()
+
+    if (!rows.length) {
+      return res.status(404).json({ error: 'Property not found.' })
+    }
+    res.json({ item: rows[0] })
+  } catch (err) {
+    res.status(500).json({ error: err.message })
+  }
+})
+
 export default router

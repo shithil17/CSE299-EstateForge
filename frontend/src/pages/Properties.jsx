@@ -1,6 +1,16 @@
 ﻿import { useCallback, useEffect, useMemo, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
-import { ChevronLeft, ChevronRight, Loader2, MapPin } from 'lucide-react'
+import { Link, useSearchParams } from 'react-router-dom'
+import {
+  ArrowUpRight,
+  BadgeCheck,
+  Bath,
+  BedDouble,
+  ChevronLeft,
+  ChevronRight,
+  Loader2,
+  MapPin,
+  Ruler,
+} from 'lucide-react'
 import {
   buildingNatureOptions,
   buildingTypeOptions,
@@ -9,6 +19,7 @@ import {
   purposeOptions,
   zoneOptions,
 } from '../data/propertyFilterOptions.js'
+import { getPropertyVisual } from '../data/propertyVisuals.js'
 
 const PAGE_SIZE_DEFAULT = 24
 const PAGE_SIZE_MAX = 100
@@ -422,50 +433,107 @@ export default function Properties() {
           )}
 
           {result?.items?.length > 0 && (
-            <ul className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
-              {result.items.map((row) => (
-                <li key={row.id}>
-                  <article className="flex h-full flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition-shadow hover:shadow-md">
-                    <div className="flex items-start justify-between gap-2">
-                      <h3 className="text-lg font-semibold text-slate-900">
-                        {row.building_type || 'Property'}{' '}
-                        <span className="font-normal text-slate-500">· {row.purpose || '—'}</span>
-                      </h3>
-                    </div>
-                    <p className="mt-2 flex items-start gap-1.5 text-sm text-slate-600">
-                      <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-teal-600" aria-hidden />
-                      <span>
-                        {[row.zone, row.locality, row.city].filter(Boolean).join(' · ') || '—'}
-                      </span>
-                    </p>
-                    <dl className="mt-4 grid grid-cols-2 gap-x-3 gap-y-2 text-sm">
-                      <div>
-                        <dt className="text-slate-500">Price</dt>
-                        <dd className="font-medium text-slate-900">{formatBdt(row.price)}</dd>
-                      </div>
-                      <div>
-                        <dt className="text-slate-500">Area</dt>
-                        <dd className="font-medium text-slate-900">
-                          {formatNum(row.area)} {row.area != null && row.area !== '' ? 'sq ft' : ''}
-                        </dd>
-                      </div>
-                      <div>
-                        <dt className="text-slate-500">Beds</dt>
-                        <dd className="font-medium text-slate-900">{formatNum(row.num_bed_rooms)}</dd>
-                      </div>
-                      <div>
-                        <dt className="text-slate-500">Baths</dt>
-                        <dd className="font-medium text-slate-900">{formatNum(row.num_bath_rooms)}</dd>
-                      </div>
-                    </dl>
-                    {row.property_overview ? (
-                      <p className="mt-4 line-clamp-3 text-sm leading-relaxed text-slate-600">
-                        {row.property_overview}
-                      </p>
-                    ) : null}
-                  </article>
-                </li>
-              ))}
+            <ul className="grid gap-6 sm:grid-cols-2 xl:grid-cols-3">
+              {result.items.map((row) => {
+                const visual = getPropertyVisual(row.building_type)
+                const Icon = visual.icon
+                const isRent = String(row.purpose || '').toLowerCase() === 'rent'
+                const locationParts = [row.zone, row.locality, row.city].filter(Boolean)
+                const locationText = locationParts.join(' · ') || '—'
+                return (
+                  <li key={row.id}>
+                    <Link
+                      to={`/properties/${encodeURIComponent(row.id)}`}
+                      className="group block h-full focus:outline-none"
+                    >
+                      <article
+                        className={`relative flex h-full flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition duration-300 hover:-translate-y-1 hover:border-teal-300 hover:shadow-xl group-focus-visible:ring-2 group-focus-visible:ring-teal-500 ${visual.glow}`}
+                      >
+                        <div className={`relative h-40 overflow-hidden bg-gradient-to-br ${visual.gradient}`}>
+                          <div
+                            className="absolute inset-0 opacity-30"
+                            style={{
+                              backgroundImage:
+                                'radial-gradient(circle at 25% 20%, rgba(255,255,255,0.55) 0, transparent 45%), radial-gradient(circle at 80% 80%, rgba(255,255,255,0.35) 0, transparent 40%)',
+                            }}
+                            aria-hidden
+                          />
+                          <div className="absolute left-4 top-4 flex flex-wrap items-center gap-2">
+                            <span
+                              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide shadow-sm ${
+                                isRent
+                                  ? 'bg-white/95 text-violet-700'
+                                  : 'bg-white/95 text-emerald-700'
+                              }`}
+                            >
+                              <BadgeCheck size={12} aria-hidden />
+                              {row.purpose || 'Listing'}
+                            </span>
+                            {row.building_nature ? (
+                              <span className="inline-flex rounded-full bg-slate-900/40 px-2.5 py-1 text-[11px] font-medium text-white backdrop-blur-sm">
+                                {row.building_nature}
+                              </span>
+                            ) : null}
+                          </div>
+                          <span className="absolute right-4 top-4 inline-flex h-9 w-9 items-center justify-center rounded-full bg-white/15 text-white opacity-0 backdrop-blur-sm transition group-hover:opacity-100">
+                            <ArrowUpRight size={16} aria-hidden />
+                          </span>
+                          <div className="absolute bottom-3 right-4 text-right text-white drop-shadow-sm">
+                            <span className="block text-[11px] font-medium uppercase tracking-wider opacity-90">
+                              {isRent ? 'Monthly rent' : 'Asking price'}
+                            </span>
+                            <span className="block text-lg font-bold leading-tight">{formatBdt(row.price)}</span>
+                          </div>
+                          <div className="absolute inset-0 flex items-center justify-center">
+                            <Icon
+                              size={68}
+                              strokeWidth={1.4}
+                              className="text-white/85 drop-shadow-md transition-transform duration-500 group-hover:scale-110"
+                              aria-hidden
+                            />
+                          </div>
+                        </div>
+                        <div className="flex flex-1 flex-col p-5">
+                          <h3 className="text-lg font-semibold text-slate-900 transition group-hover:text-teal-700">
+                            {row.building_type || 'Property'}
+                          </h3>
+                          <p className="mt-1.5 flex items-start gap-1.5 text-sm text-slate-600">
+                            <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-teal-600" aria-hidden />
+                            <span className="line-clamp-1">{locationText}</span>
+                          </p>
+                          <ul className="mt-4 flex flex-wrap gap-2 text-xs font-medium text-slate-700">
+                            <li className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-1">
+                              <BedDouble size={13} className="text-slate-500" aria-hidden />
+                              {formatNum(row.num_bed_rooms)} bd
+                            </li>
+                            <li className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-1">
+                              <Bath size={13} className="text-slate-500" aria-hidden />
+                              {formatNum(row.num_bath_rooms)} ba
+                            </li>
+                            <li className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-1">
+                              <Ruler size={13} className="text-slate-500" aria-hidden />
+                              {formatNum(row.area)}
+                              {row.area != null && row.area !== '' ? ' sq ft' : ''}
+                            </li>
+                          </ul>
+                          {row.property_overview ? (
+                            <p className="mt-4 line-clamp-3 text-sm leading-relaxed text-slate-600">
+                              {row.property_overview}
+                            </p>
+                          ) : null}
+                          <div className="mt-auto flex items-center justify-between pt-5 text-sm">
+                            <span className="text-xs text-slate-400">ID · {row.id}</span>
+                            <span className="inline-flex items-center gap-1 font-semibold text-teal-700 transition group-hover:gap-1.5">
+                              View details
+                              <ArrowUpRight size={14} aria-hidden />
+                            </span>
+                          </div>
+                        </div>
+                      </article>
+                    </Link>
+                  </li>
+                )
+              })}
             </ul>
           )}
 
